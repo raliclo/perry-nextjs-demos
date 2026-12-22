@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       sites: { description: 'names, comma separated; empty = all', default: '' }
-      perry_sites: { description: 'names to compile with Perry; none = Node only', default: 'startup,app-router-playground' }
+      perry_sites: { description: 'names to compile with Perry; none = Node only', default: 'none' }
 permissions:
   contents: read
 concurrency:
@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: p
-        env: { SITES: '${{ inputs.sites }}', PERRY_SITES: "${{ github.event_name == 'push' && 'startup,app-router-playground' || inputs.perry_sites }}" }
+        env: { SITES: '${{ inputs.sites }}', PERRY_SITES: "${{ github.event_name == 'push' && 'none' || inputs.perry_sites }}" }
         run: |
           pick() { jq -c --arg w "$1" '[.[].name|select($w=="" or (. as $n|($w|split(",")|index($n))))]' sites.json; }
           echo "node=$(pick "$SITES")" >> "$GITHUB_OUTPUT"; echo "perry=$(pick "${PERRY_SITES:-none}")" >> "$GITHUB_OUTPUT"; cat "$GITHUB_OUTPUT"

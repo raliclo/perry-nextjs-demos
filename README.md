@@ -14,6 +14,12 @@ here; each demo is fetched from its own repository during CI, at a pinned commit
 
 Node build and screenshots first; Perry is built once; then the same server is compiled, compared with Node and photographed.
 
+**目前只跑第 1 步。** 最小的 Next 16 伺服器就有 1,811 個模組，Perry 在產生程式碼前就超過 9 GiB；找到可行的設定後，
+手動執行時在 `perry_sites` 填網站名稱即可。
+
+Only step 1 runs for now: even a minimal Next 16 server passes 9 GiB in Perry before any code is generated. Name sites in
+`perry_sites` when starting the workflow by hand.
+
 截圖與紀錄在每次執行的 **Artifacts**。Screenshots and logs are in each run's Artifacts.
 
 | 檔案 / file | |
