@@ -21,7 +21,7 @@ case $name in
     for p in $(grep -rlE "component=\{RouterLink\}" src --include='*.tsx'); do head -3 "$p" | grep -q "use client" || { sed -i '/export const metadata/d' "$p"; sed -i "1i 'use client';" "$p"; echo "client page: $p"; }; done ;;
   saas-starter) # payments go to the local stripe-mock, never to Stripe / 付款只連本機的 stripe-mock
     sed -i "s|apiVersion: '[^']*'|host: '127.0.0.1', port: 12111, protocol: 'http'|" lib/payments/stripe.ts; grep -n "12111" lib/payments/stripe.ts
-    printf 'POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres\nSTRIPE_SECRET_KEY=sk_test_123\nSTRIPE_WEBHOOK_SECRET=whsec_test\nBASE_URL=http://127.0.0.1:4100\nAUTH_SECRET=ci-only-not-a-secret-0123456789abcdef\n' > .env ;;
+    printf 'POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres\nSTRIPE_SECRET_KEY=sk_test_123\nSTRIPE_WEBHOOK_SECRET=whsec_test\nBASE_URL=http://localhost:4100\nAUTH_SECRET=ci-only-not-a-secret-0123456789abcdef\n' > .env ;;
 esac
 # Keep the site's own config and only force what the test needs. / 保留原設定,只強制測試需要的項目。
 base=$(ls next.config.* 2>/dev/null | head -1 || true)

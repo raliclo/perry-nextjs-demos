@@ -49,9 +49,9 @@ jobs:
         run: bash scripts/prepare.sh ${{ matrix.site }} work 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Serve on Node and photograph
         run: |
-          (cd work/src/.next/standalone && PORT=4100 HOSTNAME=127.0.0.1 node server.js > ../../../../serve.log 2>&1 &)
-          for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:4100/ && break; sleep 0.5; done
-          node scripts/shots.mjs ${{ matrix.site }} http://127.0.0.1:4100 out; rc=$?; tail -20 serve.log; exit $rc
+          (cd work/src/.next/standalone && PORT=4100 HOSTNAME=localhost node server.js > ../../../../serve.log 2>&1 &)
+          for i in $(seq 60); do curl -s -o /dev/null http://localhost:4100/ && break; sleep 0.5; done
+          node scripts/shots.mjs ${{ matrix.site }} http://localhost:4100 out; rc=$?; tail -20 serve.log; exit $rc
       - name: Pack the server
         run: tar -C work/src/.next -czf server.tgz standalone && ls -lh server.tgz
       - uses: actions/upload-artifact@v4
@@ -113,13 +113,13 @@ jobs:
           tail -60 "$log" | cut -c1-400; ls -lh app || true; exit $rc
       - name: Compare with Node and photograph
         run: |
-          (cd site/standalone && PORT=4100 HOSTNAME=127.0.0.1 node server.js > ../../node.log 2>&1 &)
-          (cd site/standalone && PORT=4200 HOSTNAME=127.0.0.1 ./app > ../../perry.log 2>&1 &)
-          for p in 4100 4200; do for i in $(seq 120); do curl -s -o /dev/null http://127.0.0.1:$p/ && break; sleep 0.5; done; done
+          (cd site/standalone && PORT=4100 HOSTNAME=localhost node server.js > ../../node.log 2>&1 &)
+          (cd site/standalone && PORT=4200 HOSTNAME=localhost ./app > ../../perry.log 2>&1 &)
+          for p in 4100 4200; do for i in $(seq 120); do curl -s -o /dev/null http://localhost:$p/ && break; sleep 0.5; done; done
           cd harness; npm install --no-save --no-audit --no-fund playwright@$PLAYWRIGHT && npx playwright install --with-deps chromium
-          node scripts/shots.mjs ${{ matrix.site }} http://127.0.0.1:4100 ../out/node || true
-          node scripts/compare.mjs ../out/node/pages.json http://127.0.0.1:4100 http://127.0.0.1:4200 ../out/compare.json; a=$?
-          node scripts/shots.mjs ${{ matrix.site }} http://127.0.0.1:4200 ../out/perry; b=$?; tail -40 ../perry.log | cut -c1-400; exit $((a || b))
+          node scripts/shots.mjs ${{ matrix.site }} http://localhost:4100 ../out/node || true
+          node scripts/compare.mjs ../out/node/pages.json http://localhost:4100 http://localhost:4200 ../out/compare.json; a=$?
+          node scripts/shots.mjs ${{ matrix.site }} http://localhost:4200 ../out/perry; b=$?; tail -40 ../perry.log | cut -c1-400; exit $((a || b))
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: 'perry-${{ matrix.site }}', path: "out\ncompile.log\nperry.log\nnode.log", if-no-files-found: warn }
