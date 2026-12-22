@@ -8,10 +8,11 @@ get() { jq -r --arg n "$name" ".[]|select(.name==\$n)|$1 // empty" "$here/sites.
 repo=$(get .repo); ref=$(get .ref); src=$work/src
 git init -q "$src"; git -C "$src" fetch -q --depth 1 "https://github.com/$repo.git" "$ref"; git -C "$src" checkout -q FETCH_HEAD; cd "$src"; git log -1 --format="$name $repo %H"
 # One flat npm tree for every site: symlinked stores and patched lockfiles differ between package managers.
+# --force still installs peer packages; --legacy-peer-deps leaves them out. / --force 仍會安裝 peer 套件。
 # 全部用 npm 安裝成扁平的 node_modules,避免各套件管理程式的差異。
 rm -f pnpm-lock.yaml yarn.lock package-lock.json bun.lock .npmrc .yarnrc.yml; npm pkg delete packageManager scripts.preinstall scripts.prepare engines 2>/dev/null || true
-npm install --legacy-peer-deps --no-audit --no-fund --loglevel=error
-[[ $(get .latest) == true ]] && npm install --legacy-peer-deps --no-audit --no-fund --loglevel=error next@latest react@latest react-dom@latest
+npm install --force --no-audit --no-fund --loglevel=error
+[[ $(get .latest) == true ]] && npm install --force --no-audit --no-fund --loglevel=error next@latest react@latest react-dom@latest
 npm ls next react react-dom --depth=0 || true
 case $name in
   material-kit) # server pages that hand a link component to a button must be client pages in React 19 / React 19 不能從伺服器頁傳函式給按鈕
