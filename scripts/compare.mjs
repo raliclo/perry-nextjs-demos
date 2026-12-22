@@ -1,0 +1,9 @@
+// The same requests to the Node server and the Perry server: status, content type, location and body must match.
+// 對 Node 與 Perry 伺服器送相同請求:狀態碼、類型、轉址與內容要相同。
+//   node scripts/compare.mjs <pages.json> <node-url> <perry-url> <out.json>
+import { readFileSync, writeFileSync } from 'node:fs';
+const [pages, A, B, out] = process.argv.slice(2), paths = [...new Set(JSON.parse(readFileSync(pages)).map(r => r.path)), '/zz-no-such-page', '/favicon.ico'];
+const norm = (s, base) => s.replaceAll(base, 'HOST').replaceAll(new URL(base).host, 'HOST').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'ISO').replace(/\b1[0-9]{12}\b/g, 'TS');
+const get = async (base, p, init) => { try { const r = await fetch(base + p, { redirect: 'manual', signal: AbortSignal.timeout(30000), ...init }); return { status: r.status, type: r.headers.get('content-type') ?? '', location: norm(r.headers.get('location') ?? '', base), body: norm(await r.text(), base) }; } catch (e) { return { status: 0, type: '', location: '', body: String(e.cause?.code ?? e.message) }; } };
+const rows = []; for (const p of paths) for (const [method, init] of [['GET', {}], ['HEAD', { method: 'HEAD' }], ['RSC', { headers: { rsc: '1' } }]]) { const a = await get(A, p, init), b = await get(B, p, init), diff = ['status', 'type', 'location', 'body'].filter(k => a[k] !== b[k]); rows.push({ method, path: p, node: a.status, perry: b.status, diff, ...(diff.includes('body') ? { at: [...a.body].findIndex((c, i) => c !== b.body[i]), node_len: a.body.length, perry_len: b.body.length } : {}) }); }
+writeFileSync(out, JSON.stringify(rows, null, 1)); for (const r of rows.filter(r => r.diff.length)) console.log('DIFF', r.method, r.path, `node ${r.node} perry ${r.perry}`, r.diff.join(',')); const bad = rows.filter(r => r.diff.length).length; console.log(`${rows.length} requests, ${bad} different`); process.exit(bad ? 1 : 0);

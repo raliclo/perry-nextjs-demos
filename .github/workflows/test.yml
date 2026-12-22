@@ -1,0 +1,125 @@
+name: demos
+# node: build each demo and photograph every page with Playwright. perry: build Perry once, compile the same standalone
+# server with it, compare it with Node request by request, then photograph it as well.
+# node:建置各示範站並用 Playwright 逐頁截圖。perry:建置一次 Perry,編譯同一個伺服器,逐一比對後同樣截圖。
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      sites: { description: 'names, comma separated; empty = all', default: '' }
+      perry_sites: { description: 'names to compile with Perry; none = Node only', default: 'startup,app-router-playground' }
+permissions:
+  contents: read
+concurrency:
+  group: demos-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PERRY_REF: b683dc777ade46a0a595da855382a6db4987b67a # integ/2026-12-21
+  PLAYWRIGHT: 1.66.0
+  NODE: '26.12.1'
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs: { node: '${{ steps.p.outputs.node }}', perry: '${{ steps.p.outputs.perry }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env: { SITES: '${{ inputs.sites }}', PERRY_SITES: "${{ github.event_name == 'push' && 'startup,app-router-playground' || inputs.perry_sites }}" }
+        run: |
+          pick() { jq -c --arg w "$1" '[.[].name|select($w=="" or (. as $n|($w|split(",")|index($n))))]' sites.json; }
+          echo "node=$(pick "$SITES")" >> "$GITHUB_OUTPUT"; echo "perry=$(pick "${PERRY_SITES:-none}")" >> "$GITHUB_OUTPUT"; cat "$GITHUB_OUTPUT"
+  node:
+    needs: pick
+    name: node ${{ matrix.site }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { site: '${{ fromJSON(needs.pick.outputs.node) }}' } }
+    services:
+      postgres: { image: 'postgres:18', env: { POSTGRES_PASSWORD: postgres }, ports: ['5432:5432'], options: '--health-cmd pg_isready --health-interval 5s --health-retries 10' }
+      stripe: { image: 'stripe/stripe-mock:latest', ports: ['12111:12111'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE }}' }
+      - name: Playwright
+        run: npm install --no-save --no-audit --no-fund playwright@$PLAYWRIGHT && npx playwright install --with-deps chromium
+      - name: Build ${{ matrix.site }}
+        run: bash scripts/prepare.sh ${{ matrix.site }} work 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - name: Serve on Node and photograph
+        run: |
+          (cd work/src/.next/standalone && PORT=4100 HOSTNAME=127.0.0.1 node server.js > ../../../../serve.log 2>&1 &)
+          for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:4100/ && break; sleep 0.5; done
+          node scripts/shots.mjs ${{ matrix.site }} http://127.0.0.1:4100 out; rc=$?; tail -20 serve.log; exit $rc
+      - name: Pack the server
+        run: tar -C work/src/.next -czf server.tgz standalone && ls -lh server.tgz
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: 'node-${{ matrix.site }}', path: "out\nbuild.log\nserve.log", if-no-files-found: warn }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'server-${{ matrix.site }}', path: server.tgz, retention-days: 3 }
+  build-perry:
+    needs: pick
+    if: ${{ needs.pick.outputs.perry != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: raliclo/perry, ref: '${{ env.PERRY_REF }}', persist-credentials: false }
+      - id: cache
+        uses: actions/cache@v4
+        with: { path: perry-bin.tgz, key: 'perry-${{ env.PERRY_REF }}' }
+      - if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && rustup toolchain install nightly-2026-11-15 --profile minimal
+      - if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        uses: ./.github/actions/setup-llvm22
+      - if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          cargo build-perry --release && scripts/gc_call_effects/sidecars.sh target/release
+          find target/release -maxdepth 1 -type f ! -name '*.d' ! -name '*.rlib' -printf '%f\n' > /tmp/files; tar -C target/release -czf perry-bin.tgz -T /tmp/files; ls -lh perry-bin.tgz
+      - uses: actions/upload-artifact@v4
+        with: { name: perry-bin, path: perry-bin.tgz, retention-days: 3 }
+  perry:
+    needs: [pick, node, build-perry]
+    if: ${{ !cancelled() && needs.build-perry.result == 'success' }}
+    name: perry ${{ matrix.site }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy: { fail-fast: false, matrix: { site: '${{ fromJSON(needs.pick.outputs.perry) }}' } }
+    services:
+      postgres: { image: 'postgres:18', env: { POSTGRES_PASSWORD: postgres }, ports: ['5432:5432'], options: '--health-cmd pg_isready --health-interval 5s --health-retries 10' }
+      stripe: { image: 'stripe/stripe-mock:latest', ports: ['12111:12111'] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: raliclo/perry, ref: '${{ env.PERRY_REF }}', persist-credentials: false }
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && rustup toolchain install nightly-2026-11-15 --profile minimal
+      - uses: ./.github/actions/setup-llvm22
+      - uses: actions/checkout@v4
+        with: { path: harness }
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ env.NODE }}' }
+      - uses: actions/download-artifact@v4
+        with: { name: 'server-${{ matrix.site }}', path: site }
+      - uses: actions/download-artifact@v4
+        with: { name: perry-bin, path: bin }
+      - run: tar -C bin -xzf bin/perry-bin.tgz && tar -C site -xzf site/server.tgz && bin/perry --version
+      - name: Compile the whole server with Perry
+        env: { PERRY_FACTS_BUDGET_SECS: '120', PERRY_MODULE_JOBS: '1', PERRY_CODEGEN_UNIT_JOBS: '1', NEXT_TELEMETRY_DISABLED: '1' }
+        run: |
+          export PERRY_RUNTIME_DIR=$PWD/bin; perry=$PWD/bin/perry; log=$PWD/compile.log; cd site/standalone
+          (while sleep 30; do echo "$(date -u +%T) free $(free -m | awk '/Mem/{print $7}') MB, perry $(ps -C perry -o rss= | awk '{s+=$1}END{print int(s/1024)}') MB"; done) & sampler=$!
+          /usr/bin/time -v timeout 330m "$perry" compile server.js -o app > "$log" 2>&1; rc=$?; kill $sampler
+          tail -60 "$log" | cut -c1-400; ls -lh app || true; exit $rc
+      - name: Compare with Node and photograph
+        run: |
+          (cd site/standalone && PORT=4100 HOSTNAME=127.0.0.1 node server.js > ../../node.log 2>&1 &)
+          (cd site/standalone && PORT=4200 HOSTNAME=127.0.0.1 ./app > ../../perry.log 2>&1 &)
+          for p in 4100 4200; do for i in $(seq 120); do curl -s -o /dev/null http://127.0.0.1:$p/ && break; sleep 0.5; done; done
+          cd harness; npm install --no-save --no-audit --no-fund playwright@$PLAYWRIGHT && npx playwright install --with-deps chromium
+          node scripts/shots.mjs ${{ matrix.site }} http://127.0.0.1:4100 ../out/node || true
+          node scripts/compare.mjs ../out/node/pages.json http://127.0.0.1:4100 http://127.0.0.1:4200 ../out/compare.json; a=$?
+          node scripts/shots.mjs ${{ matrix.site }} http://127.0.0.1:4200 ../out/perry; b=$?; tail -40 ../perry.log | cut -c1-400; exit $((a || b))
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: 'perry-${{ matrix.site }}', path: "out\ncompile.log\nperry.log\nnode.log", if-no-files-found: warn }

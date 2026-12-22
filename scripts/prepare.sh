@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Fetch one demo, move it to the latest Next and React, and build it as a standalone server.
+# 取得一個示範站、升級到最新的 Next 與 React,並建置成 standalone 伺服器。
+#   scripts/prepare.sh <name> <work-dir>
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd); name=$1; mkdir -p "$2"; work=$(cd "$2" && pwd)
+get() { jq -r --arg n "$name" ".[]|select(.name==\$n)|$1 // empty" "$here/sites.json"; }
+repo=$(get .repo); ref=$(get .ref); src=$work/src
+git init -q "$src"; git -C "$src" fetch -q --depth 1 "https://github.com/$repo.git" "$ref"; git -C "$src" checkout -q FETCH_HEAD; cd "$src"; git log -1 --format="$name $repo %H"
+# One flat npm tree for every site: symlinked stores and patched lockfiles differ between package managers.
+# 全部用 npm 安裝成扁平的 node_modules,避免各套件管理程式的差異。
+rm -f pnpm-lock.yaml yarn.lock package-lock.json bun.lock .npmrc .yarnrc.yml; npm pkg delete packageManager scripts.preinstall scripts.prepare engines 2>/dev/null || true
+npm install --legacy-peer-deps --no-audit --no-fund --loglevel=error
+[[ $(get .latest) == true ]] && npm install --legacy-peer-deps --no-audit --no-fund --loglevel=error next@latest react@latest react-dom@latest
+npm ls next react react-dom --depth=0 || true
+case $name in
+  saas-starter) # payments go to the local stripe-mock, never to Stripe / 付款只連本機的 stripe-mock
+    sed -i "s|apiVersion: '[^']*'|host: '127.0.0.1', port: 12111, protocol: 'http'|" lib/payments/stripe.ts; grep -n "12111" lib/payments/stripe.ts
+    printf 'POSTGRES_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres\nSTRIPE_SECRET_KEY=sk_test_123\nSTRIPE_WEBHOOK_SECRET=whsec_test\nBASE_URL=http://127.0.0.1:4100\nAUTH_SECRET=ci-only-not-a-secret-0123456789abcdef\n' > .env ;;
+esac
+# Keep the site's own config and only force what the test needs. / 保留原設定,只強制測試需要的項目。
+base=$(ls next.config.* 2>/dev/null | head -1 || true)
+if [[ -n $base ]]; then own="base.next.config.${base##*.}"; mv "$base" "$own"; imp="import own from './$own';"; else imp='const own = {};'; fi
+cat > next.config.mjs <<JS
+$imp
+const real = own?.default ?? own;
+export default async (phase, ctx) => { const c = typeof real === 'function' ? await real(phase, ctx) : real; const { eslint, ...rest } = c ?? {};
+  return { ...rest, output: 'standalone', distDir: '.next', outputFileTracingRoot: process.cwd(), typescript: { ...rest.typescript, ignoreBuildErrors: true } }; };
+JS
+pre=$(get .pre); [[ -z $pre ]] || bash -c "$pre"
+NEXT_TELEMETRY_DISABLED=1 npx next build --webpack
+cp -R .next/static .next/standalone/.next/static; [[ -d public ]] && cp -R public .next/standalone/ || true; [[ -f .env ]] && cp .env .next/standalone/ || true
+echo "server modules: $(find .next/standalone/.next/server -name '*.js' | wc -l) chunks, $(find .next/standalone/node_modules -name '*.js' | wc -l) node_modules files"
