@@ -14,11 +14,24 @@ here; each demo is fetched from its own repository during CI, at a pinned commit
 
 Node build and screenshots first; Perry is built once; then the same server is compiled, compared with Node and photographed.
 
-**目前只跑第 1 步。** 最小的 Next 16 伺服器就有 1,811 個模組，Perry 在產生程式碼前就超過 9 GiB；找到可行的設定後，
-手動執行時在 `perry_sites` 填網站名稱即可。
+## 目前狀態 / Status（2026-12-23）
 
-Only step 1 runs for now: even a minimal Next 16 server passes 9 GiB in Perry before any code is generated. Name sites in
-`perry_sites` when starting the workflow by hand.
+- **Node 基準：十個網站都能建置並啟動**（Next 16.5.3、React 19.3.1）。打開 88 頁，86 頁回應 200。
+  紀錄與截圖：[run 51161010463](https://github.com/raliclo/perry-nextjs-demos/actions/runs/51161010463)。
+- **Perry：這十個網站還沒有跑過。** 流程已寫好，預設關閉；手動執行時在 `perry_sites` 填網站名稱、`perry_ref` 填 Perry 的 commit。
+
+- **Node baseline: all ten build and serve** (Next 16.5.3, React 19.3.1). 88 pages opened, 86 answered 200. Logs and screenshots:
+  [run 51161010463](https://github.com/raliclo/perry-nextjs-demos/actions/runs/51161010463).
+- **Perry: not run on these ten demos yet**, so nothing here says whether they work with it. The job is written and off by
+  default; start the workflow by hand with site names in `perry_sites` and a Perry commit in `perry_ref`.
+
+基準本身的已知問題，與 Perry 無關 / Faults already in the Node baseline, not Perry's:
+
+| 網站 / demo | |
+|---|---|
+| app-router-playground | `/api/og` 回 500，找不到字型檔 / 500, a font file is not found |
+| tailadmin | 有一頁 404 / one page is 404 |
+| starter-blog | 每頁有 React 錯誤 #418，仍回 200 / React error #418 on every page, still 200 |
 
 截圖與紀錄在每次執行的 **Artifacts**。Screenshots and logs are in each run's Artifacts.
 
