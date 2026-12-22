@@ -10,13 +10,14 @@ on:
     inputs:
       sites: { description: 'names, comma separated; empty = all', default: '' }
       perry_sites: { description: 'names to compile with Perry; none = Node only', default: 'none' }
+      perry_ref: { description: 'commit of raliclo/perry to build', default: 'b683dc777ade46a0a595da855382a6db4987b67a' }
 permissions:
   contents: read
 concurrency:
   group: demos-${{ github.ref }}
   cancel-in-progress: true
 env:
-  PERRY_REF: b683dc777ade46a0a595da855382a6db4987b67a # integ/2026-12-21
+  PERRY_REF: ${{ inputs.perry_ref || 'b683dc777ade46a0a595da855382a6db4987b67a' }} # default: integ/2026-12-21
   PLAYWRIGHT: 1.66.0
   NODE: '26.12.1'
 jobs:
@@ -103,18 +104,18 @@ jobs:
         with: { name: 'server-${{ matrix.site }}', path: site }
       - uses: actions/download-artifact@v4
         with: { name: perry-bin, path: bin }
-      - run: tar -C bin -xzf bin/perry-bin.tgz && tar -C site -xzf site/server.tgz && bin/perry --version
+      - run: tar -C bin -xzf bin/perry-bin.tgz && tar -C "$RUNNER_TEMP" -xzf site/server.tgz && bin/perry --version
       - name: Compile the whole server with Perry
         env: { PERRY_FACTS_BUDGET_SECS: '120', PERRY_MODULE_JOBS: '1', PERRY_CODEGEN_UNIT_JOBS: '1', NEXT_TELEMETRY_DISABLED: '1' }
         run: |
-          export PERRY_RUNTIME_DIR=$PWD/bin; perry=$PWD/bin/perry; log=$PWD/compile.log; cd site/standalone
+          export PERRY_RUNTIME_DIR=$PWD/bin; perry=$PWD/bin/perry; log=$PWD/compile.log; cd "$RUNNER_TEMP/standalone" # unpacked outside any node_modules tree, or Perry finds development builds / 放在 node_modules 之外,Perry 才不會找到開發版
           (while sleep 30; do echo "$(date -u +%T) free $(free -m | awk '/Mem/{print $7}') MB, perry $(ps -C perry -o rss= | awk '{s+=$1}END{print int(s/1024)}') MB"; done) & sampler=$!
           /usr/bin/time -v timeout 330m "$perry" compile server.js -o app > "$log" 2>&1; rc=$?; kill $sampler
           tail -60 "$log" | cut -c1-400; ls -lh app || true; exit $rc
       - name: Compare with Node and photograph
         run: |
-          (cd site/standalone && PORT=4100 HOSTNAME=localhost node server.js > ../../node.log 2>&1 &)
-          (cd site/standalone && PORT=4200 HOSTNAME=localhost ./app > ../../perry.log 2>&1 &)
+          root=$PWD; (cd "$RUNNER_TEMP/standalone" && PORT=4100 HOSTNAME=localhost node server.js > "$root/node.log" 2>&1 &)
+          (cd "$RUNNER_TEMP/standalone" && PORT=4200 HOSTNAME=localhost ./app > "$root/perry.log" 2>&1 &)
           for p in 4100 4200; do for i in $(seq 120); do curl -s -o /dev/null http://localhost:$p/ && break; sleep 0.5; done; done
           cd harness; npm install --no-save --no-audit --no-fund playwright@$PLAYWRIGHT && npx playwright install --with-deps chromium
           node scripts/shots.mjs ${{ matrix.site }} http://localhost:4100 ../out/node || true

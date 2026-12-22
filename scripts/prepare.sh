@@ -38,4 +38,6 @@ JS
 pre=$(get .pre); [[ -z $pre ]] || bash -c "$pre"
 NEXT_TELEMETRY_DISABLED=1 npx next build --webpack
 cp -R .next/static .next/standalone/.next/static; [[ -d public ]] && cp -R public .next/standalone/ || true; [[ -f .env ]] && cp .env .next/standalone/ || true
+for l in LICENSE LICENSE.md license.md LICENCE COPYING; do [[ -f $l ]] && cp "$l" .next/standalone/; done # the packed server is a public copy / 打包的伺服器是公開副本,附上授權
+ls .next/standalone | grep -iE '^(licen[sc]e|copying)' || { echo "no licence file in $repo"; exit 1; }
 echo "server modules: $(find .next/standalone/.next/server -name '*.js' | wc -l) chunks, $(find .next/standalone/node_modules -name '*.js' | wc -l) node_modules files"
