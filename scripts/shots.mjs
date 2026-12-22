@@ -11,7 +11,7 @@ for (let i = 0; i < queue.length && i < MAX; i++) { const p = queue[i], file = p
   for (const [view, opts] of views) { const ctx = await browser.newContext({ ...opts, reducedMotion: 'reduce' }), page = await ctx.newPage(), errors = [];
     page.on('pageerror', e => errors.push('pageerror: ' + e.message.slice(0, 200))); page.on('console', m => m.type() === 'error' && errors.push('console: ' + m.text().slice(0, 200)));
     let status = 0, title = '', text = 0; try { const r = await page.goto(base + p, { waitUntil: 'load', timeout: 30000 }); status = r?.status() ?? 0; await page.waitForTimeout(800); title = await page.title(); text = (await page.evaluate(() => document.body?.innerText ?? '')).length; await page.screenshot({ path: `${out}/${file}-${view}.png`, animations: 'disabled' });
-      if (view === 'desktop') for (const h of await page.$$eval('a[href^="/"]', as => as.map(a => a.getAttribute('href')))) { const u = h.split(/[?#]/)[0]; if (u && !seen.has(u) && !/\.\w{2,5}$/.test(u)) { seen.add(u); queue.push(u); } }
+      if (view === 'desktop') for (const h of await page.$$eval('a[href^="/"]', as => as.map(a => a.getAttribute('href')))) { const u = h.split(/[?#]/)[0].replace(/(.)\/$/, '$1'); if (u && !seen.has(u) && !/\.\w{2,5}$/.test(u)) { seen.add(u); queue.push(u); } }
     } catch (e) { errors.push('goto: ' + e.message.split('\n')[0].slice(0, 200)); }
     rows.push({ path: p, view, status, title, text, errors }); await ctx.close(); } }
 await browser.close(); writeFileSync(`${out}/pages.json`, JSON.stringify(rows, null, 1));

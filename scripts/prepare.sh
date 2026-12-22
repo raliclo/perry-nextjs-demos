@@ -14,6 +14,8 @@ rm -f pnpm-lock.yaml yarn.lock package-lock.json bun.lock .npmrc .yarnrc.yml; np
 npm install --force --no-audit --no-fund --loglevel=error
 [[ $(get .latest) == true ]] && npm install --force --no-audit --no-fund --loglevel=error next@latest react@latest react-dom@latest
 npm ls next react react-dom --depth=0 || true
+# An ES module named .js in a CommonJS package: webpack reads it as empty. / CommonJS 專案裡用 ES 寫法的 .js 設定,webpack 會讀成空的。
+if [[ -f postcss.config.js && $(jq -r .type package.json) != module ]] && grep -q "^export default" postcss.config.js; then mv postcss.config.js postcss.config.mjs; fi
 case $name in
   material-kit) # server pages that hand a link component to a button must be client pages in React 19 / React 19 不能從伺服器頁傳函式給按鈕
     for p in $(grep -rlE "component=\{RouterLink\}" src --include='*.tsx'); do head -3 "$p" | grep -q "use client" || { sed -i '/export const metadata/d' "$p"; sed -i "1i 'use client';" "$p"; echo "client page: $p"; }; done ;;
