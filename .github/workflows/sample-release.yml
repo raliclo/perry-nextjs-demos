@@ -7,17 +7,57 @@ on:
       tag: { description: 'tag of the pre-release', required: true }
       ref: { description: 'full commit of raliclo/perry', required: true }
       sites: { description: 'demos to compile, comma separated; empty = all, none = packages only', default: '' }
+      platforms: { description: 'packages to build', default: 'linux,macos,windows' }
 permissions:
   contents: write
 concurrency:
-  group: sample-release-${{ inputs.tag }}
+  group: sample-release-${{ inputs.tag }}-${{ inputs.platforms }}
 jobs:
   linux:
+    if: ${{ contains(inputs.platforms, 'linux') }}
     uses: ./.github/workflows/build-kit.yml
     with: { platform: linux-x86_64, os: ubuntu-24.04, ref: '${{ inputs.ref }}', tag: '${{ inputs.tag }}' }
   macos:
+    if: ${{ contains(inputs.platforms, 'macos') }}
     uses: ./.github/workflows/build-kit.yml
     with: { platform: macos-arm64, os: macos-15, ref: '${{ inputs.ref }}', tag: '${{ inputs.tag }}' }
+  windows:
+    if: ${{ contains(inputs.platforms, 'windows') }}
+    uses: ./.github/workflows/build-kit.yml
+    with: { platform: windows-x86_64, os: windows-latest, ref: '${{ inputs.ref }}', tag: '${{ inputs.tag }}' }
+  # One demo on Windows, built and compiled there. / 一個示範站,全程在 Windows 上建置與編譯。
+  windows-demo:
+    needs: windows
+    if: ${{ inputs.sites != 'none' }}
+    runs-on: windows-latest
+    timeout-minutes: 345
+    defaults:
+      run: { shell: bash }
+    env: { SITE: startup, TAG: '${{ inputs.tag }}', NEXT_TELEMETRY_DISABLED: '1' }
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '26.12.1' }
+      - run: npm install --no-save --no-audit --no-fund playwright@1.66.0 && npx playwright install chromium
+      - name: Build the demo
+        run: bash scripts/prepare.sh $SITE work
+      - name: Compile it with perry compile --next
+        run: |
+          file=perry-$TAG-windows-x86_64.tar.gz; curl -fsSL --retry 5 -O "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$file" -O "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$file.sha256"
+          sha256sum -c "$file.sha256" && tar -xzf "$file"; out=$(cygpath -m "$RUNNER_TEMP/perry-site")
+          rc=0; PERRY_MODULE_JOBS=2 "perry-$TAG-windows-x86_64/bin/perry.exe" compile --next work/src -o "$out" > compile.log 2>&1 || rc=$?; tail -60 compile.log | cut -c1-400; ls -lh "$out" | grep server-perry; exit $rc
+      - name: Compare with Node and photograph
+        run: |
+          root=$PWD; (cd work/src/.next/standalone && PORT=4100 HOSTNAME=localhost node server.js > "$root/node.log" 2>&1 &)
+          cd "$RUNNER_TEMP/perry-site"; exe=$(ls server-perry* | head -1); (NODE_ENV=production PERRY_GC_PROMOTE_IN_PLACE=0 PORT=4200 HOSTNAME=localhost "./$exe" > "$root/perry.log" 2>&1 &); cd "$root"
+          for p in 4100 4200; do for i in $(seq 120); do curl -s -o /dev/null http://localhost:$p/ && break; sleep 0.5; done; done
+          node scripts/shots.mjs $SITE http://localhost:4100 out/node || true
+          a=0; b=0; node scripts/compare.mjs out/node/pages.json http://localhost:4100 http://localhost:4200 out/compare.json || a=$?
+          node scripts/shots.mjs $SITE http://localhost:4200 out/perry || b=$?; tail -40 perry.log | cut -c1-400; exit $((a || b))
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: windows-demo, path: "out\ncompile.log\nperry.log\nnode.log", if-no-files-found: warn }
   demos:
     needs: linux
     if: ${{ inputs.sites != 'none' }}

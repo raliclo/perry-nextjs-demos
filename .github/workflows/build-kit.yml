@@ -11,12 +11,16 @@ on:
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: '0'
+defaults:
+  run: { shell: bash }
 jobs:
   build:
     name: build ${{ inputs.platform }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 180
     steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v4
         with: { repository: raliclo/perry, ref: '${{ inputs.ref }}', persist-credentials: false }
       - if: runner.os == 'Linux'
@@ -24,16 +28,30 @@ jobs:
       - run: rustup toolchain install nightly-2026-11-15 --profile minimal
       - uses: ./.github/actions/setup-llvm23
       - name: Build
-        run: cargo build-perry --locked --profile prod && scripts/gc_call_effects/sidecars.sh target/prod
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            # OpenSSL's Configure needs a module that the perl of Git Bash lacks. / OpenSSL 需要 Git Bash 的 perl 沒有的模組。
+            while IFS= read -r p; do p=${p%$'\r'}; if [ -n "$p" ] && "$(cygpath -u "$p")" -MLocale::Maketext::Simple -e1 2> /dev/null; then export OPENSSL_SRC_PERL=$p; break; fi; done < <(where.exe perl 2> /dev/null; echo 'C:\Strawberry\perl\bin\perl.exe')
+            echo "perl: ${OPENSSL_SRC_PERL:-none}"
+          fi
+          cargo build-perry --locked --profile prod
+          if [ "$RUNNER_OS" = Windows ]; then
+            export PATH="$(cygpath -u "$LLVM_SYS_231_PREFIX")/bin:$PATH" # the analyser loads LLVM-C.dll / 分析程式會載入 LLVM-C.dll
+            python scripts/release/strip_archive_members.py --strip-debug target/prod/perry_stdlib.lib
+          fi
+          scripts/gc_call_effects/sidecars.sh target/prod
       - if: runner.os == 'macOS'
         name: No Homebrew library is linked
         run: otool -L target/prod/perry; ! otool -L target/prod/perry | tail -n +2 | grep -E '/opt/homebrew/|/usr/local/(opt|Cellar)/'
       - name: Pack
         env: { NAME: 'perry-${{ inputs.tag }}-${{ inputs.platform }}' }
         run: |
-          mkdir -p "$NAME/bin"; cp target/prod/perry target/prod/*.a target/prod/*.gc-effects "$NAME/bin/"; cp LICENSE* "$NAME/" 2>/dev/null || true
+          mkdir -p "$NAME/bin"
+          if [ "$RUNNER_OS" = Windows ]; then cp target/prod/perry.exe target/prod/perry_{runtime,stdlib,wasm_host}.lib target/prod/perry_ext_*.lib target/prod/*.gc-effects "$(cygpath -u "$LLVM_SYS_231_PREFIX")/bin/LLVM-C.dll" "$NAME/bin/"
+          else cp target/prod/perry target/prod/*.a target/prod/*.gc-effects "$NAME/bin/"; fi
+          cp LICENSE* "$NAME/" 2>/dev/null || true
           printf 'Unofficial sample build of Perry. Not a release of the PerryTS project.\nSource: https://github.com/raliclo/perry/tree/%s\n' "${{ inputs.ref }}" > "$NAME/SOURCE.txt"
-          ls -lh "$NAME/bin"; tar -czf "$NAME.tar.gz" "$NAME"; shasum -a 256 "$NAME.tar.gz" | tee "$NAME.tar.gz.sha256"
+          ls -lh "$NAME/bin"; tar -czf "$NAME.tar.gz" "$NAME"; node -e 'const f=process.argv[1];console.log(require("crypto").createHash("sha256").update(require("fs").readFileSync(f)).digest("hex")+"  "+f)' "$NAME.tar.gz" | tee "$NAME.tar.gz.sha256"
       - uses: actions/upload-artifact@v4
         with: { name: 'kit-${{ inputs.platform }}', path: 'perry-${{ inputs.tag }}-*.tar.gz*', retention-days: 7, compression-level: 0 }
   check:
@@ -47,7 +65,7 @@ jobs:
         with: { node-version: '26.12.1' }
       - uses: actions/download-artifact@v4
         with: { name: 'kit-${{ inputs.platform }}' }
-      - run: shasum -a 256 -c ./*.sha256 && tar -xzf ./*.tar.gz && scripts/check-kit.sh "$PWD/$(ls -d perry-*/)bin/perry"
+      - run: (sha256sum -c ./*.sha256 || shasum -a 256 -c ./*.sha256) && tar -xzf ./*.tar.gz && scripts/check-kit.sh "$PWD/$(ls -d perry-*/)bin/perry${{ runner.os == 'Windows' && '.exe' || '' }}"
   publish:
     needs: check
     name: publish ${{ inputs.platform }}

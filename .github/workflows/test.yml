@@ -135,14 +135,14 @@ jobs:
         run: |
           sudo fallocate -l 12G /more-swap && sudo chmod 600 /more-swap && sudo mkswap /more-swap > /dev/null && sudo swapon /more-swap; free -g
           perry=$PWD/bin/perry; log=$PWD/compile.log; cd "$RUNNER_TEMP"; mkdir -p project/.next; cp -R standalone BUILD_ID project/.next/; mv project/.next/standalone/.next/static project/.next/static; [ ! -d project/.next/standalone/public ] || mv project/.next/standalone/public project/public
-          PERRY_MODULE_JOBS=2 /usr/bin/time -v timeout 330m "$perry" compile --next project -o perry-site > "$log" 2>&1; rc=$?; tail -60 "$log" | cut -c1-400; ls -lh perry-site/server-perry; exit $rc
+          rc=0; PERRY_MODULE_JOBS=2 /usr/bin/time -v timeout 330m "$perry" compile --next project -o perry-site > "$log" 2>&1 || rc=$?; tail -60 "$log" | cut -c1-400; ls -lh perry-site/server-perry; exit $rc
       - if: ${{ !inputs.perry_release }}
         name: Compile the whole server with Perry
         env: { PERRY_FACTS_BUDGET_SECS: '120', PERRY_MODULE_JOBS: '1', PERRY_CODEGEN_UNIT_JOBS: '1', PERRY_NO_AUTO_OPTIMIZE: '1', PERRY_NO_CACHE: '1', NEXT_TELEMETRY_DISABLED: '1' }
         run: |
           export PERRY_RUNTIME_DIR=$PWD/bin; perry=$PWD/bin/perry; log=$PWD/compile.log; cd "$RUNNER_TEMP/standalone" # unpacked outside any node_modules tree, or Perry finds development builds / 放在 node_modules 之外,Perry 才不會找到開發版
           (while sleep 30; do echo "$(date -u +%T) free $(free -m | awk '/Mem/{print $7}') MB, perry $(ps -C perry -o rss= | awk '{s+=$1}END{print int(s/1024)}') MB"; done) & sampler=$!
-          /usr/bin/time -v timeout 330m "$perry" compile server.js -o app --define 'process.env.NODE_ENV="production"' --define process.env.NEXT_RUNTIME=undefined --define process.env.TURBOPACK=undefined --define process.env.__NEXT_EXPERIMENTAL_REACT=undefined > "$log" 2>&1; rc=$?; kill $sampler
+          rc=0; /usr/bin/time -v timeout 330m "$perry" compile server.js -o app --define 'process.env.NODE_ENV="production"' --define process.env.NEXT_RUNTIME=undefined --define process.env.TURBOPACK=undefined --define process.env.__NEXT_EXPERIMENTAL_REACT=undefined > "$log" 2>&1 || rc=$?; kill $sampler
           tail -60 "$log" | cut -c1-400; ls -lh app || true; exit $rc
       - name: Compare with Node and photograph
         run: |
@@ -153,8 +153,8 @@ jobs:
           for p in 4100 4200; do for i in $(seq 120); do curl -s -o /dev/null http://localhost:$p/ && break; sleep 0.5; done; done
           cd harness; npm install --no-save --no-audit --no-fund playwright@$PLAYWRIGHT && npx playwright install --with-deps chromium
           node scripts/shots.mjs ${{ matrix.site }} http://localhost:4100 ../out/node || true
-          node scripts/compare.mjs ../out/node/pages.json http://localhost:4100 http://localhost:4200 ../out/compare.json; a=$?
-          node scripts/shots.mjs ${{ matrix.site }} http://localhost:4200 ../out/perry; b=$?; tail -40 ../perry.log | cut -c1-400; exit $((a || b))
+          a=0; b=0; node scripts/compare.mjs ../out/node/pages.json http://localhost:4100 http://localhost:4200 ../out/compare.json || a=$?
+          node scripts/shots.mjs ${{ matrix.site }} http://localhost:4200 ../out/perry || b=$?; tail -40 ../perry.log | cut -c1-400; exit $((a || b))
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: 'perry-${{ matrix.site }}', path: "out\ncompile.log\nperry.log\nnode.log", if-no-files-found: warn }
