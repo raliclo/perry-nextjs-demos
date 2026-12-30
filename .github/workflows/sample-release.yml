@@ -1,0 +1,25 @@
+name: sample release
+# Build Perry packages from one commit of raliclo/perry, publish them as a pre-release, then compile the demos with the
+# published Linux package. / 由 raliclo/perry 的一個 commit 建置套件、發布為測試版,再用發布的 Linux 套件編譯示範站。
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'tag of the pre-release', required: true }
+      ref: { description: 'full commit of raliclo/perry', required: true }
+      sites: { description: 'demos to compile, comma separated; empty = all, none = packages only', default: '' }
+permissions:
+  contents: write
+concurrency:
+  group: sample-release-${{ inputs.tag }}
+jobs:
+  linux:
+    uses: ./.github/workflows/build-kit.yml
+    with: { platform: linux-x86_64, os: ubuntu-24.04, ref: '${{ inputs.ref }}', tag: '${{ inputs.tag }}' }
+  macos:
+    uses: ./.github/workflows/build-kit.yml
+    with: { platform: macos-arm64, os: macos-15, ref: '${{ inputs.ref }}', tag: '${{ inputs.tag }}' }
+  demos:
+    needs: linux
+    if: ${{ inputs.sites != 'none' }}
+    uses: ./.github/workflows/test.yml
+    with: { sites: '${{ inputs.sites }}', perry_sites: "${{ inputs.sites || 'all' }}", perry_release: '${{ inputs.tag }}' }

@@ -18,6 +18,7 @@ Node build and screenshots first; Perry is built once; then the same server is c
 
 - **Node 基準：十個網站都能建置並啟動**（Next 16.5.3、React 19.3.1）。打開 88 頁，86 頁回應 200。
   紀錄與截圖：[run 51161010463](https://github.com/raliclo/perry-nextjs-demos/actions/runs/51161010463)。
+- **範例版本 / Sample builds**：`sample release` 流程會建置 Perry 套件、放上 [Releases](https://github.com/raliclo/perry-nextjs-demos/releases)，再用它編譯示範站。非官方，僅供測試。 The `sample release` workflow builds Perry packages, publishes them as a pre-release and compiles the demos with them. Unofficial, for testing only.
 - **Perry：這十個網站還沒有跑過。** 流程已寫好，預設關閉；手動執行時在 `perry_sites` 填網站名稱、`perry_ref` 填 Perry 的 commit。
 
 - **Node baseline: all ten build and serve** (Next 16.5.3, React 19.3.1). 88 pages opened, 86 answered 200. Logs and screenshots:

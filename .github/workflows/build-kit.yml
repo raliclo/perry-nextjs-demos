@@ -1,0 +1,63 @@
+name: build a Perry package
+# One platform: build, check on a second machine without Rust or LLVM, then put the package on the pre-release.
+# 單一平台:建置、在沒有 Rust 與 LLVM 的另一台機器檢查,再把套件放上測試版。
+on:
+  workflow_call:
+    inputs:
+      platform: { type: string, required: true }
+      os: { type: string, required: true }
+      ref: { type: string, required: true }
+      tag: { type: string, required: true }
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: '0'
+jobs:
+  build:
+    name: build ${{ inputs.platform }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: raliclo/perry, ref: '${{ inputs.ref }}', persist-credentials: false }
+      - if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: rustup toolchain install nightly-2026-11-15 --profile minimal
+      - uses: ./.github/actions/setup-llvm23
+      - name: Build
+        run: cargo build-perry --locked --profile prod && scripts/gc_call_effects/sidecars.sh target/prod
+      - if: runner.os == 'macOS'
+        name: No Homebrew library is linked
+        run: otool -L target/prod/perry; ! otool -L target/prod/perry | tail -n +2 | grep -E '/opt/homebrew/|/usr/local/(opt|Cellar)/'
+      - name: Pack
+        env: { NAME: 'perry-${{ inputs.tag }}-${{ inputs.platform }}' }
+        run: |
+          mkdir -p "$NAME/bin"; cp target/prod/perry target/prod/*.a target/prod/*.gc-effects "$NAME/bin/"; cp LICENSE* "$NAME/" 2>/dev/null || true
+          printf 'Unofficial sample build of Perry. Not a release of the PerryTS project.\nSource: https://github.com/raliclo/perry/tree/%s\n' "${{ inputs.ref }}" > "$NAME/SOURCE.txt"
+          ls -lh "$NAME/bin"; tar -czf "$NAME.tar.gz" "$NAME"; shasum -a 256 "$NAME.tar.gz" | tee "$NAME.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'kit-${{ inputs.platform }}', path: 'perry-${{ inputs.tag }}-*.tar.gz*', retention-days: 7, compression-level: 0 }
+  check:
+    needs: build
+    name: check ${{ inputs.platform }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '26.12.1' }
+      - uses: actions/download-artifact@v4
+        with: { name: 'kit-${{ inputs.platform }}' }
+      - run: shasum -a 256 -c ./*.sha256 && tar -xzf ./*.tar.gz && scripts/check-kit.sh "$PWD/$(ls -d perry-*/)bin/perry"
+  publish:
+    needs: check
+    name: publish ${{ inputs.platform }}
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'kit-${{ inputs.platform }}' }
+      - env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.tag }}' }
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --prerelease --latest=false --title "Perry sample build $TAG (unofficial)" --notes-file release-notes.md || gh release view "$TAG" > /dev/null
+          gh release upload "$TAG" ./*.tar.gz ./*.sha256 --clobber
