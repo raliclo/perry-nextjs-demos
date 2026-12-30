@@ -2,7 +2,7 @@
 
 It is Perry's `main` of 2026-12-30 (`7d1cb81a9e3`) plus changes that are not merged there yet: pull requests [#18971](https://github.com/PerryTS/perry/pull/18971), [#18972](https://github.com/PerryTS/perry/pull/18972), [#18975](https://github.com/PerryTS/perry/pull/18975), [#18978](https://github.com/PerryTS/perry/pull/18978), [#18982](https://github.com/PerryTS/perry/pull/18982), [#18987](https://github.com/PerryTS/perry/pull/18987), [#18991](https://github.com/PerryTS/perry/pull/18991) to [#18995](https://github.com/PerryTS/perry/pull/18995), and the option `perry compile --next` for Next.js 16 standalone builds.
 
-- **Source:** https://github.com/raliclo/perry/commit/8b5a8f7ddb51af3e197e390a0249339573f37ceb
+- **Source:** https://github.com/raliclo/perry/commit/74a022409f572c1435b6945a0b89ad442d1d4115
 - **Checked before publishing:** two small programs, compiled on a machine without Rust and LLVM, print the same as Node 26.12.1.
 - **Next.js demos:** see the workflow run named "sample release" for the result of each demo. A demo that fails there does not work with this build.
 - **Linux package:** x86-64, built on Ubuntu 24.04, needs its glibc (2.39) or newer and `gcc`. **macOS package:** Apple silicon, needs the Xcode command line tools; the program is not notarised. **Windows package:** x86-64, needs the Visual Studio Build Tools with "Desktop development with C++"; not signed, so Windows may warn.
