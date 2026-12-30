@@ -11,6 +11,7 @@ on:
       sites: { description: 'names, comma separated; empty = all', default: '' }
       perry_sites: { description: 'names to compile with Perry; none = Node only', default: 'none' }
       perry_ref: { description: 'commit of raliclo/perry to build', default: 'b683dc777ade46a0a595da855382a6db4987b67a' }
+      perry_release: { description: 'tag of a published sample build to use instead of building; empty = build', default: '' }
   # From sample-release.yml: use the Linux package of a published pre-release. / 由 sample-release.yml 呼叫:使用已發布的 Linux 套件。
   workflow_call:
     inputs:

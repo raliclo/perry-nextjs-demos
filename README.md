@@ -14,23 +14,24 @@ here; each demo is fetched from its own repository during CI, at a pinned commit
 
 Node build and screenshots first; Perry is built once; then the same server is compiled, compared with Node and photographed.
 
-## 目前狀態 / Status（2026-12-23）
+## 目前狀態 / Status（2026-12-30）
 
 - **Node 基準：十個網站都能建置並啟動**（Next 16.5.3、React 19.3.1）。打開 88 頁，86 頁回應 200。
   紀錄與截圖：[run 51161010463](https://github.com/raliclo/perry-nextjs-demos/actions/runs/51161010463)。
-- **範例版本 / Sample builds**：`sample release` 流程會建置 Perry 套件、放上 [Releases](https://github.com/raliclo/perry-nextjs-demos/releases)，再用它編譯示範站。非官方，僅供測試。 The `sample release` workflow builds Perry packages, publishes them as a pre-release and compiles the demos with them. Unofficial, for testing only.
-- **Perry：這十個網站還沒有跑過。** 流程已寫好，預設關閉；手動執行時在 `perry_sites` 填網站名稱、`perry_ref` 填 Perry 的 commit。
+- **範例版本 [`perry-sample-2026-12-30`](https://github.com/raliclo/perry-nextjs-demos/releases/tag/perry-sample-2026-12-30)**：非官方，僅供測試。
+  只含公開的程式碼：Perry 的 `main`、公開的 PR，以及[公開 fork](https://github.com/raliclo/perry/commit/74a022409f572c1435b6945a0b89ad442d1d4115) 上的 `perry compile --next`。並非每個網站都已通過，結果請看 Actions。
 
 - **Node baseline: all ten build and serve** (Next 16.5.3, React 19.3.1). 88 pages opened, 86 answered 200. Logs and screenshots:
   [run 51161010463](https://github.com/raliclo/perry-nextjs-demos/actions/runs/51161010463).
-- **Perry: not run on these ten demos yet**, so nothing here says whether they work with it. The job is written and off by
-  default; start the workflow by hand with site names in `perry_sites` and a Perry commit in `perry_ref`.
+- **Sample build [`perry-sample-2026-12-30`](https://github.com/raliclo/perry-nextjs-demos/releases/tag/perry-sample-2026-12-30)**: unofficial, for testing only.
+  It contains only public code: Perry's `main`, public pull requests, and `perry compile --next` from the
+  [public fork](https://github.com/raliclo/perry/commit/74a022409f572c1435b6945a0b89ad442d1d4115). Not every demo passes yet; see Actions for the results.
 
 基準本身的已知問題，與 Perry 無關 / Faults already in the Node baseline, not Perry's:
 
 | 網站 / demo | |
 |---|---|
-| app-router-playground | `/api/og` 回 500，找不到字型檔 / 500, a font file is not found |
+| app-router-playground | `/api/og` 回 500：程式在工作目錄找字型，但檔案放在 `app/api/og/` / 500: the route looks for its font in the working folder, but the file is in `app/api/og/` |
 | tailadmin | 有一頁 404 / one page is 404 |
 | starter-blog | 每頁有 React 錯誤 #418，仍回 200 / React error #418 on every page, still 200 |
 
